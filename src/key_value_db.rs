@@ -1,15 +1,15 @@
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 #[derive(Serialize, Deserialize)]
 pub struct Database {
-    data: HashMap<String, String>,
+    data: BTreeMap<String, String>,
 }
 
 impl Database {
     pub(crate) fn new() -> Self {
         Self {
-            data: HashMap::new(),
+            data: BTreeMap::new(),
         }
     }
 
