@@ -42,17 +42,15 @@ impl Wal {
         })
     }
 
-    pub fn append(&mut self, rec: WalRecord) -> std::io::Result<Lsn> {
+    pub fn append(&mut self, rec: WalRecord) -> std::io::Result<()> {
         let json = serde_json::to_string(&rec)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
 
         writeln!(self.writer, "{}", json)?;
         self.writer.flush()?;
 
-        let current_lsn = self.next_lsn;
         self.next_lsn += 1;
-
-        Ok(current_lsn)
+        Ok(())
     }
 
     pub fn replay<F>(&mut self, mut apply: F) -> std::io::Result<()>

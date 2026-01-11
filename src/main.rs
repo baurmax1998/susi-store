@@ -25,11 +25,11 @@ fn main() -> std::io::Result<()> {
 
     let mut engine = Engine::open()?;
 
-    // let mut row = Row::new();
-    // row.attr.insert("name".into(), "Max Baur".into());
-    // row.attr.insert("age".into(), "27".into());
-    //
-    // engine.insert("users", row)?;
+    let mut row = Row::new();
+    row.attr.insert("name".into(), "Max Baur".into());
+    row.attr.insert("age".into(), "27".into());
+
+    engine.insert("users", row)?;
 
     let q = Query {
         table: "users".into(),

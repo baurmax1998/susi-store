@@ -48,7 +48,10 @@ impl Engine {
 
     pub fn insert(&mut self, table: &str, row: Row) -> std::io::Result<()> {
         // Create table if it doesn't exist
-        let table_entry = self.storage.tables.entry(table.to_string())
+        let table_entry = self
+            .storage
+            .tables
+            .entry(table.to_string())
             .or_insert_with(Table::new);
 
         // Get the next ID (max existing ID + 1, or 1 if empty)
@@ -62,12 +65,15 @@ impl Engine {
             row,
         })?;
         self.storage.snapshot()?;
+
         Ok(())
     }
 
     pub fn put(&mut self, table: &str, id: i64, row: Row) -> std::io::Result<()> {
         // Create table if it doesn't exist
-        self.storage.tables.entry(table.to_string())
+        self.storage
+            .tables
+            .entry(table.to_string())
             .or_insert_with(Table::new);
 
         self.storage.put(table, id, row.clone());
