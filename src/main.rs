@@ -1,6 +1,5 @@
 use crate::engine::Engine;
 use crate::query::Query;
-use crate::storage::Row;
 
 mod test;
 mod sql_engine;
@@ -22,9 +21,15 @@ mod engine;
 
 
 fn main() -> std::io::Result<()> {
+    use crate::storage::Row;
+
     let mut engine = Engine::open()?;
 
-    engine.insert("users",)?;
+    // let mut row = Row::new();
+    // row.attr.insert("name".into(), "Max Baur".into());
+    // row.attr.insert("age".into(), "27".into());
+    //
+    // engine.insert("users", row)?;
 
     let q = Query {
         table: "users".into(),

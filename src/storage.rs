@@ -1,12 +1,19 @@
-use crate::wal::WalRecord;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 pub type Attr = HashMap<String, String>;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Row {
-    attr: Attr,
+    pub attr: Attr,
+}
+
+impl Row {
+    pub fn new() -> Self {
+        Row {
+            attr: HashMap::new(),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -15,6 +22,13 @@ pub struct Table {
 }
 
 impl Table {
+    pub fn new() -> Self {
+        Table {
+            rows: HashMap::new(),
+        }
+    }
+
+
     pub fn put(&mut self, id: i64, row: Row) {
         self.rows.insert(id, row);
     }
@@ -39,21 +53,39 @@ pub struct Storage {
 }
 
 impl Storage {
-    pub fn put(&mut self, table: &str, id: i64, row: Row) {
-        self.tables.get_mut(table).unwrap().put(id, row);
-        std::fs::write("db.json", serde_json::to_string(&self.tables).unwrap()).unwrap();
-    }
-    pub fn patch(&mut self, table: &str, id: i64, row: Row) {
-        self.tables.get_mut(table).unwrap().patch(id, row);
-        std::fs::write("db.json", serde_json::to_string(&self.tables).unwrap()).unwrap();
-    }
-    pub fn del(&mut self, table: &str, id: i64){
-        self.tables.get_mut(table).unwrap().del(id);
-        std::fs::write("db.json", serde_json::to_string(&self.tables).unwrap()).unwrap();
+    pub fn new() -> Self {
+        Storage {
+            tables: HashMap::new(),
+        }
     }
 
-    // pub fn apply_wal(&mut self, rec: WalRecord);
-    //
-    // pub fn snapshot(&self) -> std::io::Result<()>;
-    // pub fn load_snapshot(&mut self) -> std::io::Result<()>;
+    pub fn put(&mut self, table: &str, id: i64, row: Row) {
+        self.tables.entry(table.to_string())
+            .or_insert_with(Table::new)
+            .put(id, row);
+    }
+
+    pub fn patch(&mut self, table: &str, id: i64, row: Row) {
+        self.tables.entry(table.to_string())
+            .or_insert_with(Table::new)
+            .patch(id, row);
+    }
+
+    pub fn del(&mut self, table: &str, id: i64) {
+        if let Some(table) = self.tables.get_mut(table) {
+            table.del(id);
+        }
+    }
+
+    pub fn snapshot(&self) -> std::io::Result<()> {
+        std::fs::write("db.json", serde_json::to_string(&self.tables).unwrap())?;
+        Ok(())
+    }
+
+    pub fn load_snapshot(&mut self) -> std::io::Result<()> {
+        let content = std::fs::read_to_string("db.json")?;
+        self.tables = serde_json::from_str(&content)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        Ok(())
+    }
 }
