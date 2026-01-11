@@ -24,10 +24,7 @@ mod engine;
 fn main() -> std::io::Result<()> {
     let mut engine = Engine::open()?;
 
-    engine.insert("users", [("id", "1"), ("name", "max")]
-        .iter()
-        .map(|(k, v)| (k.to_string(), v.to_string()))
-        .collect())?;
+    engine.insert("users",)?;
 
     let q = Query {
         table: "users".into(),

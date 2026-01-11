@@ -1,5 +1,6 @@
 use std::fs::File;
 use serde::{Deserialize, Serialize};
+use crate::storage::Row;
 
 pub type Lsn = u64;
 
