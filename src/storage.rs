@@ -77,13 +77,13 @@ impl Storage {
         }
     }
 
-    pub fn snapshot(&self) -> std::io::Result<()> {
-        std::fs::write("db.json", serde_json::to_string(&self.tables).unwrap())?;
+    pub fn snapshot(&self, path: &str) -> std::io::Result<()> {
+        std::fs::write(path, serde_json::to_string(&self.tables).unwrap())?;
         Ok(())
     }
 
-    pub fn load_snapshot(&mut self) -> std::io::Result<()> {
-        let content = std::fs::read_to_string("db.json")?;
+    pub fn load_snapshot(&mut self, path: &str) -> std::io::Result<()> {
+        let content = std::fs::read_to_string(path)?;
         self.tables = serde_json::from_str(&content)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         Ok(())

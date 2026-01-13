@@ -7,7 +7,6 @@ pub type Lsn = u64;
 
 #[derive(Serialize, Deserialize, Clone)]
 pub enum WalRecord {
-    Insert { table: String, row: Row },
     Put { table: String, id: i64, row: Row },
     Patch { table: String, id: i64, row: Row },
     Delete { table: String, key: String },

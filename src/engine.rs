@@ -1,20 +1,36 @@
 use crate::query::Query;
 use crate::storage::{Row, Storage, Table};
 use crate::wal::{Wal, WalRecord};
+use std::path::PathBuf;
 
 pub struct Engine {
     storage: Storage,
     wal: Wal,
+    db_name: String,
+    data_dir: PathBuf,
 }
 
 impl Engine {
-    pub fn open() -> std::io::Result<Self> {
+    pub fn open(db_name: &str) -> std::io::Result<Self> {
+        Self::open_with_dir(db_name, "data")
+    }
+
+    pub fn open_with_dir(db_name: &str, data_dir: &str) -> std::io::Result<Self> {
+        let data_dir = PathBuf::from(data_dir);
+        let db_dir = data_dir.join(db_name);
+
+        // Create database directory if it doesn't exist
+        std::fs::create_dir_all(&db_dir)?;
+
         let mut storage = Storage::new();
-        let mut wal = Wal::new("wal.log")?;
+        let snapshot_path = db_dir.join("db.json");
+        let wal_path = db_dir.join("wal.log");
+
+        let mut wal = Wal::new(wal_path.to_str().unwrap())?;
 
         // Try to load snapshot if it exists
-        if std::path::Path::new("db.json").exists() {
-            storage.load_snapshot()?;
+        if snapshot_path.exists() {
+            storage.load_snapshot(snapshot_path.to_str().unwrap())?;
         }
 
         // Collect all records first to avoid borrow issues
@@ -37,13 +53,15 @@ impl Engine {
                         storage.del(&table, id);
                     }
                 }
-                WalRecord::Insert { .. } => {
-                    // Insert without specific ID (would need auto-increment logic)
-                }
             }
         }
 
-        Ok(Engine { storage, wal })
+        Ok(Engine {
+            storage,
+            wal,
+            db_name: db_name.to_string(),
+            data_dir,
+        })
     }
 
     pub fn insert(&mut self, table: &str, row: Row) -> std::io::Result<()> {
@@ -64,7 +82,8 @@ impl Engine {
             id: next_id,
             row,
         })?;
-        self.storage.snapshot()?;
+        let snapshot_path = self.data_dir.join(&self.db_name).join("db.json");
+        self.storage.snapshot(snapshot_path.to_str().unwrap())?;
 
         Ok(())
     }
@@ -82,7 +101,8 @@ impl Engine {
             id,
             row,
         })?;
-        self.storage.snapshot()?;
+        let snapshot_path = self.data_dir.join(&self.db_name).join("db.json");
+        self.storage.snapshot(snapshot_path.to_str().unwrap())?;
         Ok(())
     }
 
@@ -93,7 +113,8 @@ impl Engine {
             id,
             row,
         })?;
-        self.storage.snapshot()?;
+        let snapshot_path = self.data_dir.join(&self.db_name).join("db.json");
+        self.storage.snapshot(snapshot_path.to_str().unwrap())?;
         Ok(())
     }
 
@@ -103,7 +124,8 @@ impl Engine {
             table: table.to_string(),
             key: id.to_string(),
         })?;
-        self.storage.snapshot()?;
+        let snapshot_path = self.data_dir.join(&self.db_name).join("db.json");
+        self.storage.snapshot(snapshot_path.to_str().unwrap())?;
         Ok(())
     }
 
@@ -112,7 +134,8 @@ impl Engine {
     }
 
     pub fn snapshot(&mut self) -> std::io::Result<()> {
-        self.storage.snapshot()?;
+        let snapshot_path = self.data_dir.join(&self.db_name).join("db.json");
+        self.storage.snapshot(snapshot_path.to_str().unwrap())?;
         Ok(())
     }
 }
