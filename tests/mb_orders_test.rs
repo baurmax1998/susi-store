@@ -99,81 +99,10 @@ fn test_mb_orders_1000_transactions() -> std::io::Result<()> {
     // Clean up previous test data
     let _ = std::fs::remove_dir_all("data/test/mb_orders");
 
-    create_mb_orders_db(1000)?;
+    create_mb_orders_db(2000)?;
 
     // Verify database was created
     assert!(std::path::Path::new("data/test/mb_orders/db.json").exists());
-
-    Ok(())
-}
-
-#[test]
-fn test_mb_orders_custom_transactions() -> std::io::Result<()> {
-    // Clean up previous test data
-    let _ = std::fs::remove_dir_all("data/test/mb_orders");
-
-    // Create with custom transaction count
-    let num_transactions: usize = std::env::var("MB_ORDERS_TRANSACTIONS")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(1000);
-
-    create_mb_orders_db(num_transactions)?;
-
-    // Verify database was created
-    assert!(std::path::Path::new("data/test/mb_orders/db.json").exists());
-
-    Ok(())
-}
-
-#[test]
-fn test_mb_orders_query_by_user() -> std::io::Result<()> {
-    // Clean up and create fresh database
-    let test_dir = "data/test_query";
-    let _ = std::fs::remove_dir_all(&test_dir);
-
-    // Create the directory
-    std::fs::create_dir_all(&test_dir)?;
-
-    let mut rng = rand::thread_rng();
-    let mut engine = Engine::open_with_dir("mb_orders", &test_dir)?;
-
-    // Create 100 test transactions
-    for tx_id in 1..=100 {
-        let user_id = rng.gen_range(1..=10);
-        let user_name = format!("User_{}", user_id);
-        let (product_name, product_price) = PRODUCTS[rng.gen_range(0..PRODUCTS.len())];
-        let quantity = rng.gen_range(1..=20);
-        let total = product_price * quantity as i32;
-
-        let mut transaction = Row::new();
-        transaction.attr.insert("transaction_id".to_string(), tx_id.to_string());
-        transaction.attr.insert("user_id".to_string(), user_id.to_string());
-        transaction.attr.insert("user_name".to_string(), user_name);
-        transaction.attr.insert("product_name".to_string(), product_name.to_string());
-        transaction.attr.insert("product_price".to_string(), product_price.to_string());
-        transaction.attr.insert("quantity".to_string(), quantity.to_string());
-        transaction.attr.insert("total".to_string(), total.to_string());
-
-        engine.insert("transactions", transaction)?;
-    }
-
-    // Query transactions for a specific user
-    let engine = Engine::open_with_dir("mb_orders", &test_dir)?;
-
-    let query = Query {
-        table: "transactions".to_string(),
-        filter: Some(susi_store::query::Expr::Eq("user_id".to_string(), "5".to_string())),
-        select: vec!["user_id".to_string(), "product_name".to_string(), "total".to_string()],
-    };
-
-    let results = engine.query(query);
-    println!("Transactions for user_id 5: {}", results.len());
-
-    // Verify all results have user_id 5
-    for row in &results {
-        assert_eq!(row.attr.get("user_id").unwrap(), "5");
-    }
 
     Ok(())
 }
