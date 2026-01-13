@@ -13,3 +13,7 @@ pub mod storage {
 pub mod wal {
     include!("lib/wal.rs");
 }
+
+pub mod test {
+    include!("test/helper.rs");
+}
