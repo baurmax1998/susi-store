@@ -1,13 +1,6 @@
-use crate::engine::Engine;
-use crate::query::Query;
-
-mod test;
-mod sql_engine;
-mod key_value_db;
-mod wal;
-mod storage;
-mod query;
-mod engine;
+use susi_store::engine::Engine;
+use susi_store::storage::Row;
+use susi_store::query::Query;
 
 // fn main() {
 //     use key_value_db::Database;
@@ -21,7 +14,6 @@ mod engine;
 
 
 fn main() -> std::io::Result<()> {
-    use crate::storage::Row;
 
     // Open first database: "users"
     println!("=== Database: users ===");
