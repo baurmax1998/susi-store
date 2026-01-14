@@ -27,7 +27,7 @@ const PRODUCTS: &[(&str, i32)] = &[
 /// - 10 users (user_1 to user_10)
 /// - 1000 transactions with random products and quantities
 pub fn create_mb_orders_db(num_transactions: usize) -> std::io::Result<()> {
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
 
     // Open or create the mb_orders database
     let mut engine = Engine::open_with_dir("mb_orders", "/Users/ba22036/RustroverProjects/susi_store/data/test")?;
@@ -38,14 +38,14 @@ pub fn create_mb_orders_db(num_transactions: usize) -> std::io::Result<()> {
     // Generate transactions
     for tx_id in 1..=num_transactions {
         // Random user (1-10)
-        let user_id = rng.gen_range(1..=10);
+        let user_id = rng.random_range(1..=10);
         let user_name = format!("User_{}", user_id);
 
         // Random product
         let (product_name, product_price) = PRODUCTS[rng.gen_range(0..PRODUCTS.len())];
 
         // Random quantity (1-20)
-        let quantity = rng.gen_range(1..=20);
+        let quantity = rng.random_range(1..=20);
 
         // Calculate total
         let total = product_price * quantity as i32;
