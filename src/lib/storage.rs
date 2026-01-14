@@ -16,7 +16,7 @@ impl Row {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct Table {
     pub rows: HashMap<i64, Row>,
 }
@@ -47,7 +47,7 @@ impl Table {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct Storage {
     pub tables: HashMap<String, Table>,
 }

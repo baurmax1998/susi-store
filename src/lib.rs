@@ -10,10 +10,6 @@ pub mod storage {
     include!("lib/storage.rs");
 }
 
-pub mod wal {
-    include!("lib/wal.rs");
-}
-
 pub mod test {
     include!("test/helper.rs");
 }

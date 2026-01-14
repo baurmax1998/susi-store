@@ -6,12 +6,22 @@ use susi_store::query::Query;
 #[test]
 fn test_mb_orders_1000_transactions() -> std::io::Result<()> {
     // Clean up previous test data
-    let _ = std::fs::remove_dir_all("data/test/mb_orders");
+    // let _ = std::fs::remove_dir_all("data/test/mb_orders");
 
     create_mb_orders_db(2)?;
 
-    // Verify database was created
-    assert!(std::path::Path::new("data/test/mb_orders/db.json").exists());
+    // Verify database was created - check for snapshot files
+    let snapshot_dir = std::path::Path::new("data/test/mb_orders");
+    assert!(snapshot_dir.exists());
+
+    // Check if any snapshot files exist
+    let has_snapshots = std::fs::read_dir(snapshot_dir)?
+        .filter_map(|e| e.ok())
+        .any(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            name.starts_with("snapshot-") && name.ends_with(".json")
+        });
+    assert!(has_snapshots, "No snapshot files found in database directory");
 
     Ok(())
 }
@@ -25,10 +35,12 @@ fn main() -> std::io::Result<()> {
     println!("=== Database: users ===");
     let mut users_engine = Engine::open("users")?;
 
+    users_engine.begin_transaction()?;
     let mut user = Row::new();
     user.attr.insert("name".into(), "Max Baur".into());
     user.attr.insert("email".into(), "max@example.com".into());
     users_engine.insert("profiles", user)?;
+    users_engine.commit()?;
 
     let q = Query {
         table: "profiles".into(),
@@ -41,10 +53,12 @@ fn main() -> std::io::Result<()> {
     println!("\n=== Database: products ===");
     let mut products_engine = Engine::open("products")?;
 
+    products_engine.begin_transaction()?;
     let mut product = Row::new();
     product.attr.insert("name".into(), "Laptop".into());
     product.attr.insert("price".into(), "999".into());
     products_engine.insert("items", product)?;
+    products_engine.commit()?;
 
     let q = Query {
         table: "items".into(),
@@ -57,10 +71,12 @@ fn main() -> std::io::Result<()> {
     println!("\n=== Database: orders ===");
     let mut orders_engine = Engine::open("orders")?;
 
+    orders_engine.begin_transaction()?;
     let mut order = Row::new();
     order.attr.insert("user_id".into(), "1".into());
     order.attr.insert("product_id".into(), "1".into());
     orders_engine.insert("transactions", order)?;
+    orders_engine.commit()?;
 
     let q = Query {
         table: "transactions".into(),

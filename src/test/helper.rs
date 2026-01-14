@@ -35,6 +35,9 @@ pub fn create_mb_orders_db(num_transactions: usize) -> std::io::Result<()> {
     println!("Creating mb_orders database with {} transactions...", num_transactions);
     let start = Instant::now();
 
+    // Begin transaction
+    engine.begin_transaction()?;
+
     // Generate transactions
     for tx_id in 1..=num_transactions {
         // Random user (1-10)
@@ -42,7 +45,7 @@ pub fn create_mb_orders_db(num_transactions: usize) -> std::io::Result<()> {
         let user_name = format!("User_{}", user_id);
 
         // Random product
-        let (product_name, product_price) = PRODUCTS[rng.gen_range(0..PRODUCTS.len())];
+        let (product_name, product_price) = PRODUCTS[rng.random_range(0..PRODUCTS.len())];
 
         // Random quantity (1-20)
         let quantity = rng.random_range(1..=20);
@@ -68,6 +71,9 @@ pub fn create_mb_orders_db(num_transactions: usize) -> std::io::Result<()> {
             println!("  Created {} transactions...", tx_id);
         }
     }
+
+    // Commit transaction
+    engine.commit()?;
 
     let elapsed = start.elapsed();
     println!("Successfully created mb_orders database!");
