@@ -183,12 +183,15 @@ fn test_user_history_query() -> std::io::Result<()> {
     // Create a fresh database with updates
     let num_users = 50;
     let num_updates = 50;
+    let num_transactions = 10; // Split updates into 10 transactions
 
     println!("Creating user history test database...");
+    println!("Users: {}, Updates per user: {}, Transactions: {}", num_users, num_updates, num_transactions);
 
     let mut rng = rand::rng();
     let mut engine = Engine::open_with_dir("user_history", "data/test")?;
 
+    // Transaction 1: Schema and initial inserts
     engine.begin_transaction()?;
 
     // Define schema
@@ -212,37 +215,47 @@ fn test_user_history_query() -> std::io::Result<()> {
         engine.insert("users", user)?;
     }
 
-    // Perform updates
+    engine.commit()?;
+    println!("Transaction 1: Initial users created");
+
+    // Perform updates in multiple transactions
     let statuses = ["online", "offline", "away", "busy", "dnd"];
-    for _ in 0..num_updates {
-        for user_id in 1..=num_users {
-            let mut update = Row::new();
-            let choice = rng.random_range(0..3);
+    let updates_per_transaction = num_updates / num_transactions;
 
-            match choice {
-                0 => {
-                    let status = statuses[rng.random_range(0..statuses.len())];
-                    update.attr.insert("status".to_string(), status.to_string());
+    for tx in 0..num_transactions {
+        engine.begin_transaction()?;
+
+        for _ in 0..updates_per_transaction {
+            for user_id in 1..=num_users {
+                let mut update = Row::new();
+                let choice = rng.random_range(0..3);
+
+                match choice {
+                    0 => {
+                        let status = statuses[rng.random_range(0..statuses.len())];
+                        update.attr.insert("status".to_string(), status.to_string());
+                    }
+                    1 => {
+                        let points = rng.random_range(1..=100);
+                        update.attr.insert("points".to_string(), points.to_string());
+                    }
+                    _ => {
+                        let status = statuses[rng.random_range(0..statuses.len())];
+                        update.attr.insert("status".to_string(), status.to_string());
+                        let points = rng.random_range(1..=100);
+                        update.attr.insert("points".to_string(), points.to_string());
+                    }
                 }
-                1 => {
-                    let points = rng.random_range(1..=100);
-                    update.attr.insert("points".to_string(), points.to_string());
-                }
-                _ => {
-                    let status = statuses[rng.random_range(0..statuses.len())];
-                    update.attr.insert("status".to_string(), status.to_string());
-                    let points = rng.random_range(1..=100);
-                    update.attr.insert("points".to_string(), points.to_string());
-                }
+
+                engine.patch("users", user_id as i64, update)?;
             }
-
-            engine.patch("users", user_id as i64, update)?;
         }
+
+        engine.commit()?;
+        println!("Transaction {}: Updates committed", tx + 2);
     }
 
-    engine.commit()?;
-
-    println!("Database created successfully!\n");
+    println!("\nDatabase created successfully!\n");
 
     // Pick a random user
     let random_user_id = rng.random_range(1..=num_users) as i64;
