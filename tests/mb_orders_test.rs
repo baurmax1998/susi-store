@@ -9,7 +9,7 @@ fn test_mb_orders_1000_transactions() -> std::io::Result<()> {
     // Clean up previous test data
     let _ = std::fs::remove_dir_all("data/test/mb_orders");
 
-    let num_transactions = 10000;
+    let num_transactions = 50000;
     create_mb_orders_db(num_transactions)?;
 
     // Verify database was created - check for snapshot files

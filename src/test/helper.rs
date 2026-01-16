@@ -84,10 +84,12 @@ pub fn create_mb_orders_db(num_transactions: usize) -> std::io::Result<()> {
         engine.insert("transactions", transaction)?;
 
         // Progress indicator
-        if tx_id % 10000 == 0 {
+        let step_size = 1000;
+        if tx_id % step_size == 0 {
             let checkpoint_elapsed = last_checkpoint.elapsed();
-            println!("  Created {} transactions... (last 10k took {:.2}s, {:.0} tx/s)",
+            println!("  Created {} transactions... (last {} took {:.2}s, {:.0} tx/s)",
                      tx_id,
+                     step_size,
                      checkpoint_elapsed.as_secs_f64(),
                      10000.0 / checkpoint_elapsed.as_secs_f64());
             last_checkpoint = Instant::now();
