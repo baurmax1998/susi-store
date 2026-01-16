@@ -103,21 +103,31 @@ impl Storage {
     pub fn put(&mut self, table: &str, id: i64, row: Row) {
         self.version += 1;
 
-        // Record delta
+        // Update storage first
+        self.tables.entry(table.to_string())
+            .or_insert_with(Table::new)
+            .put(id, row);
+
+        // Record delta with complete row data after insert
+        let complete_data = if let Some(table_data) = self.tables.get(table) {
+            if let Some(current_row) = table_data.rows.get(&id) {
+                current_row.attr.clone()
+            } else {
+                HashMap::new()
+            }
+        } else {
+            HashMap::new()
+        };
+
         let delta = DeltaRecord {
             table: table.to_string(),
             id,
             op: Operation::Insert,
             version: self.version,
             timestamp: Self::get_timestamp(),
-            data: row.attr.clone(),
+            data: complete_data,
         };
         self.deltas.push(delta);
-
-        // Update storage
-        self.tables.entry(table.to_string())
-            .or_insert_with(Table::new)
-            .put(id, row);
     }
 
     pub fn patch(&mut self, table: &str, id: i64, row: Row) {
@@ -180,6 +190,7 @@ impl Storage {
         }
 
         // Collect all unique data columns across all deltas
+        // (each delta now contains complete record in delta.data)
         let mut all_data_columns = BTreeSet::new();
         for delta in &self.deltas {
             for key in delta.data.keys() {
@@ -210,7 +221,8 @@ impl Storage {
             let mut value_to_id: BTreeMap<String, usize> = BTreeMap::new();
             let mut next_id = 0;
 
-            // Collect all unique values for this column
+            // Collect all unique values for this column from delta.data
+            // (delta.data now contains complete records)
             for delta in &self.deltas {
                 if let Some(value) = delta.data.get(col_name) {
                     if !value_to_id.contains_key(value) {
@@ -284,7 +296,7 @@ impl Storage {
                 delta.timestamp.to_string(),
             ];
 
-            // Add data columns as dictionary IDs
+            // Add data columns as dictionary IDs from delta.data (complete record)
             for col in all_data_columns {
                 if let Some(value) = delta.data.get(col) {
                     let dict_id = column_dictionaries.get(col).unwrap().get(value).unwrap();
@@ -342,7 +354,7 @@ impl Storage {
                 delta.timestamp.to_string(),
             ];
 
-            // Add data columns as plain text values
+            // Add data columns as plain text values from delta.data (complete record)
             for col in all_data_columns {
                 if let Some(value) = delta.data.get(col) {
                     record.push(value.clone());
