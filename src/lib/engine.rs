@@ -1,5 +1,6 @@
 use crate::query::Query;
 use crate::storage::{Row, Storage, Table};
+use crate::schema::Schema;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -12,6 +13,7 @@ pub struct SnapshotMetadata {
     pub end_timestamp: u64,
     pub prev_snapshot: Option<String>,
     pub files: Vec<String>,
+    pub schema_version: u64,
 }
 
 pub struct Transaction {
@@ -25,6 +27,7 @@ pub struct Engine {
     data_dir: PathBuf,
     current_transaction: Option<Transaction>,
     latest_snapshot: Option<String>,
+    schema: Schema,
 }
 
 impl Engine {
@@ -41,6 +44,15 @@ impl Engine {
 
         let mut storage = Storage::new();
         let mut latest_snapshot = None;
+        let mut schema = Schema::new();
+
+        // Load schema if it exists
+        let schema_path = db_dir.join("schema.json");
+        if schema_path.exists() {
+            let schema_content = std::fs::read_to_string(&schema_path)?;
+            schema = serde_json::from_str(&schema_content)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        }
 
         // Find the most recent snapshot
         if let Ok(entries) = std::fs::read_dir(&db_dir) {
@@ -83,6 +95,7 @@ impl Engine {
             data_dir,
             current_transaction: None,
             latest_snapshot,
+            schema,
         })
     }
 
@@ -129,6 +142,41 @@ impl Engine {
         Ok(transaction_id)
     }
 
+    pub fn set_schema(&mut self, schema: Schema) -> std::io::Result<()> {
+        if self.current_transaction.is_none() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                "No transaction in progress. Call begin_transaction() first.",
+            ));
+        }
+
+        // If there's no existing schema (version 1 and no tables), this is the first schema
+        if self.schema.version == 1 && self.schema.tables.is_empty() {
+            self.schema = schema;
+        } else if self.schema.has_changes(&schema) {
+            // Schema has changed, increment version
+            let mut new_schema = schema;
+            new_schema.version = self.schema.version + 1;
+            self.schema = new_schema;
+        } else {
+            // Schema hasn't changed, keep current version
+            let mut new_schema = schema;
+            new_schema.version = self.schema.version;
+            self.schema = new_schema;
+        }
+
+        Ok(())
+    }
+
+    fn save_schema(&self) -> std::io::Result<()> {
+        let db_dir = self.data_dir.join(&self.db_name);
+        let schema_path = db_dir.join("schema.json");
+        let schema_json = serde_json::to_string_pretty(&self.schema)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+        std::fs::write(&schema_path, schema_json)?;
+        Ok(())
+    }
+
     pub fn commit(&mut self) -> std::io::Result<()> {
         let transaction = self.current_transaction.take()
             .ok_or_else(|| std::io::Error::new(
@@ -145,6 +193,9 @@ impl Engine {
         let data_filename = format!("data-{}.json", transaction.id);
         let data_path = db_dir.join(&data_filename);
 
+        // Save schema first
+        self.save_schema()?;
+
         // Write the actual data
         self.storage.snapshot(data_path.to_str().unwrap())?;
 
@@ -155,6 +206,7 @@ impl Engine {
             end_timestamp,
             prev_snapshot: self.latest_snapshot.clone(),
             files: vec![data_filename],
+            schema_version: self.schema.version,
         };
 
         // Write snapshot metadata
