@@ -76,12 +76,33 @@ impl Engine {
                 let metadata: SnapshotMetadata = serde_json::from_str(&metadata_content)
                     .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
 
-                // Load the actual data from the first file in the snapshot
-                if let Some(data_file) = metadata.files.first() {
-                    let data_path = db_dir.join(data_file);
-                    if data_path.exists() {
-                        storage.load_snapshot(data_path.to_str().unwrap())?;
+                // Load delta files from all snapshots up to this one
+                let mut all_delta_files = Vec::new();
+                let mut current_snapshot_id = Some(latest.current_snapshot.clone());
+
+                // Collect delta files by following the snapshot chain
+                while let Some(snap_id) = current_snapshot_id {
+                    let snap_path = db_dir.join(format!("snapshot-{}.json", snap_id));
+                    if snap_path.exists() {
+                        let snap_content = std::fs::read_to_string(&snap_path)?;
+                        let snap_meta: SnapshotMetadata = serde_json::from_str(&snap_content)
+                            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+
+                        // Add files from this snapshot (in reverse order for correct replay)
+                        all_delta_files.extend(snap_meta.files.iter().cloned());
+
+                        current_snapshot_id = snap_meta.prev_snapshot;
+                    } else {
+                        break;
                     }
+                }
+
+                // Reverse to get chronological order
+                all_delta_files.reverse();
+
+                // Replay all deltas
+                if !all_delta_files.is_empty() {
+                    storage.load_deltas(db_dir.to_str().unwrap(), &all_delta_files)?;
                 }
 
                 latest_snapshot = Some(metadata.transaction_id);
@@ -209,14 +230,18 @@ impl Engine {
             .as_secs();
 
         let db_dir = self.data_dir.join(&self.db_name);
-        let data_filename = format!("data-{}.json", transaction.id);
-        let data_path = db_dir.join(&data_filename);
 
         // Save schema first
         self.save_schema()?;
 
-        // Write the actual data
-        self.storage.snapshot(data_path.to_str().unwrap())?;
+        // Write delta CSV file
+        let delta_filename = format!("delta-{}.csv", transaction.id);
+        self.storage.write_deltas(&delta_filename, db_dir.to_str().unwrap())?;
+
+        // Clear deltas after writing
+        self.storage.clear_deltas();
+
+        let csv_files = vec![delta_filename];
 
         // Create snapshot metadata
         let metadata = SnapshotMetadata {
@@ -224,7 +249,7 @@ impl Engine {
             start_timestamp: transaction.start_timestamp,
             end_timestamp,
             prev_snapshot: self.latest_snapshot.clone(),
-            files: vec![data_filename],
+            files: csv_files,
             schema_version: self.schema.version,
         };
 
