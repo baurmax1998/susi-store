@@ -9,7 +9,8 @@ fn test_mb_orders_1000_transactions() -> std::io::Result<()> {
     // Clean up previous test data
     let _ = std::fs::remove_dir_all("data/test/mb_orders");
 
-    create_mb_orders_db(2000)?;
+    let num_transactions = 10000;
+    create_mb_orders_db(num_transactions)?;
 
     // Verify database was created - check for snapshot files
     let snapshot_dir = std::path::Path::new("data/test/mb_orders");
@@ -36,7 +37,7 @@ fn test_mb_orders_1000_transactions() -> std::io::Result<()> {
 
     let results = engine.query(query);
     println!("Total transactions loaded: {}", results.len());
-    assert_eq!(results.len(), 2000, "Should have exactly 2000 transactions");
+    assert_eq!(results.len(), num_transactions, "Should have exactly 2000 transactions");
 
     // Verify some specific data
     if let Some(first_row) = results.first() {

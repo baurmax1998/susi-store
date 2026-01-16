@@ -31,7 +31,7 @@ pub fn create_mb_orders_db(num_transactions: usize) -> std::io::Result<()> {
     let mut rng = rand::rng();
 
     // Open or create the mb_orders database
-    let mut engine = Engine::open_with_dir("mb_orders", "./data/test")?;
+    let mut engine = Engine::open_with_dir("mb_orders", "/Users/ba22036/RustroverProjects/susi_store/data/test")?;
 
     println!("Creating mb_orders database with {} transactions...", num_transactions);
     let start = Instant::now();
@@ -55,6 +55,7 @@ pub fn create_mb_orders_db(num_transactions: usize) -> std::io::Result<()> {
     engine.set_schema(schema)?;
 
     // Generate transactions
+    let mut last_checkpoint = Instant::now();
     for tx_id in 1..=num_transactions {
         // Random user (1-10)
         let user_id = rng.random_range(1..=10);
@@ -83,8 +84,13 @@ pub fn create_mb_orders_db(num_transactions: usize) -> std::io::Result<()> {
         engine.insert("transactions", transaction)?;
 
         // Progress indicator
-        if tx_id % 100 == 0 {
-            println!("  Created {} transactions...", tx_id);
+        if tx_id % 10000 == 0 {
+            let checkpoint_elapsed = last_checkpoint.elapsed();
+            println!("  Created {} transactions... (last 10k took {:.2}s, {:.0} tx/s)",
+                     tx_id,
+                     checkpoint_elapsed.as_secs_f64(),
+                     10000.0 / checkpoint_elapsed.as_secs_f64());
+            last_checkpoint = Instant::now();
         }
     }
 
