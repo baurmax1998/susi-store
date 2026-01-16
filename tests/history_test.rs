@@ -187,7 +187,7 @@ fn test_user_history_query() -> std::io::Result<()> {
     println!("Creating user history test database...");
 
     let mut rng = rand::rng();
-    let mut engine = Engine::open_with_dir("user_history", "data/test")?;
+    let mut engine = Engine::open_with_config("user_history", "data/test", false)?;
 
     engine.begin_transaction()?;
 
