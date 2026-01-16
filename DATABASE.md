@@ -164,34 +164,15 @@ Für jede Delta-Datei wird automatisch Dictionary-Encoding angewendet, um Speich
 | **Delta-Inhalt** | In der Delta-Datei werden nur noch Dictionary-IDs gespeichert statt der vollen Werte |
 | **Kompression** | Besonders effektiv bei Spalten mit vielen sich wiederholenden Werten (z.B. Status, Kategorie) |
 | **Beispiel** | Status-Spalte mit 5 Werten ("online", "offline", "away", "busy", "dnd") → 48 Bytes Dictionary statt mehrfache Wiederholung |
-| **Optional** | Dictionary-Encoding kann deaktiviert werden für einfacheres Debugging (siehe Konfiguration) |
+| **Immer aktiv** | Dictionary-Encoding ist immer aktiviert und kann nicht deaktiviert werden |
 
-**Dateistruktur-Beispiel (mit Dictionary-Encoding):**
+**Dateistruktur-Beispiel:**
 ```
 delta-xxx-0.csv              # Hauptdatei mit Dictionary-IDs
 delta-xxx-0.status.dict.csv  # Dictionary für Status-Spalte
 delta-xxx-0.username.dict.csv # Dictionary für Username-Spalte
 delta-xxx-0.points.dict.csv   # Dictionary für Points-Spalte
 ```
-
-**Dateistruktur-Beispiel (ohne Dictionary-Encoding):**
-```
-delta-xxx-0.csv              # Hauptdatei mit Klartext-Werten (kein Dictionary)
-```
-
-### Konfiguration von Dictionary-Encoding
-
-Dictionary-Encoding kann aktiviert/deaktiviert werden:
-
-| Methode | Beschreibung |
-|---------|--------------|
-| `Engine::open_with_config(db_name, data_dir, use_dictionary_encoding)` | Öffnet Engine mit expliziter Dictionary-Encoding Einstellung |
-| `engine.set_use_dictionary_encoding(enabled)` | Aktiviert/Deaktiviert Dictionary-Encoding zur Laufzeit |
-| **Standard** | Dictionary-Encoding ist standardmäßig aktiviert (true) |
-| **Debugging-Modus** | Mit `use_dictionary_encoding = false` werden Klartext-Werte in Delta-Dateien geschrieben |
-
-**Anwendungsfall Debugging:**
-Wenn Dictionary-Encoding deaktiviert ist, können Delta-CSV-Dateien direkt mit einem Texteditor geöffnet und gelesen werden, da die Werte im Klartext vorliegen statt als Dictionary-IDs.
 
 ### Snapshot-Metadata Inhalt
 

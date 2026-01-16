@@ -70,8 +70,6 @@ pub struct Storage {
     pub tables: HashMap<String, Table>,
     pub deltas: Vec<DeltaRecord>,
     version: u64,
-    #[serde(default)]
-    pub use_dictionary_encoding: bool,
 }
 
 impl Storage {
@@ -80,16 +78,6 @@ impl Storage {
             tables: HashMap::new(),
             deltas: Vec::new(),
             version: 0,
-            use_dictionary_encoding: true,
-        }
-    }
-
-    pub fn new_with_config(use_dictionary_encoding: bool) -> Self {
-        Storage {
-            tables: HashMap::new(),
-            deltas: Vec::new(),
-            version: 0,
-            use_dictionary_encoding,
         }
     }
 
@@ -198,13 +186,8 @@ impl Storage {
             }
         }
 
-        if self.use_dictionary_encoding {
-            // Dictionary encoding mode - compress values to IDs
-            self.write_deltas_with_dictionary(delta_filename, parent_dir, &all_data_columns)
-        } else {
-            // Plain text mode - write values directly for easier debugging
-            self.write_deltas_plain(delta_filename, parent_dir, &all_data_columns)
-        }
+        // Always use dictionary encoding
+        self.write_deltas_with_dictionary(delta_filename, parent_dir, &all_data_columns)
     }
 
     fn write_deltas_with_dictionary(&self, delta_filename: &str, parent_dir: &str, all_data_columns: &BTreeSet<String>) -> std::io::Result<()> {
@@ -301,63 +284,6 @@ impl Storage {
                 if let Some(value) = delta.data.get(col) {
                     let dict_id = column_dictionaries.get(col).unwrap().get(value).unwrap();
                     record.push(dict_id.to_string());
-                } else {
-                    record.push(String::new()); // Empty for missing values
-                }
-            }
-
-            wtr.write_record(&record)
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-        }
-
-        wtr.flush()
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-
-        Ok(())
-    }
-
-    fn write_deltas_plain(&self, delta_filename: &str, parent_dir: &str, all_data_columns: &BTreeSet<String>) -> std::io::Result<()> {
-        use std::path::Path;
-
-        let parent = Path::new(parent_dir);
-        let csv_path = parent.join(delta_filename);
-
-        // Write delta file with plain text values
-        let mut wtr = csv::Writer::from_path(&csv_path)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-
-        // Write header: table, id, op, version, timestamp, + all data columns
-        let mut header = vec![
-            "table".to_string(),
-            "id".to_string(),
-            "op".to_string(),
-            "version".to_string(),
-            "timestamp".to_string(),
-        ];
-        header.extend(all_data_columns.iter().cloned());
-        wtr.write_record(&header)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-
-        // Write each delta with plain text values
-        for delta in &self.deltas {
-            let op_str = match delta.op {
-                Operation::Insert => "insert",
-                Operation::Update => "update",
-                Operation::Delete => "delete",
-            };
-
-            let mut record = vec![
-                delta.table.clone(),
-                delta.id.to_string(),
-                op_str.to_string(),
-                delta.version.to_string(),
-                delta.timestamp.to_string(),
-            ];
-
-            // Add data columns as plain text values from delta.data (complete record)
-            for col in all_data_columns {
-                if let Some(value) = delta.data.get(col) {
-                    record.push(value.clone());
                 } else {
                     record.push(String::new()); // Empty for missing values
                 }

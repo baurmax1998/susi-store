@@ -62,17 +62,13 @@ impl Engine {
     }
 
     pub fn open_with_dir(db_name: &str, data_dir: &str) -> std::io::Result<Self> {
-        Self::open_with_config(db_name, data_dir, true)
-    }
-
-    pub fn open_with_config(db_name: &str, data_dir: &str, use_dictionary_encoding: bool) -> std::io::Result<Self> {
         let data_dir = PathBuf::from(data_dir);
         let db_dir = data_dir.join(db_name);
 
         // Create database directory if it doesn't exist
         std::fs::create_dir_all(&db_dir)?;
 
-        let mut storage = Storage::new_with_config(use_dictionary_encoding);
+        let mut storage = Storage::new();
         let mut latest_snapshot = None;
         let mut schema = Schema::new();
 
@@ -162,10 +158,6 @@ impl Engine {
             .collect();
 
         format!("{}-{}", timestamp, random_string)
-    }
-
-    pub fn set_use_dictionary_encoding(&mut self, enabled: bool) {
-        self.storage.use_dictionary_encoding = enabled;
     }
 
     pub fn begin_transaction(&mut self) -> std::io::Result<String> {
