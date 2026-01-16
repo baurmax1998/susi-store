@@ -16,6 +16,12 @@ pub struct SnapshotMetadata {
     pub schema_version: u64,
 }
 
+#[derive(Serialize, Deserialize)]
+pub struct Latest {
+    pub current_snapshot: String,
+    pub schema_version: u64,
+}
+
 pub struct Transaction {
     id: String,
     start_timestamp: u64,
@@ -46,33 +52,26 @@ impl Engine {
         let mut latest_snapshot = None;
         let mut schema = Schema::new();
 
-        // Load schema if it exists
-        let schema_path = db_dir.join("schema.json");
-        if schema_path.exists() {
-            let schema_content = std::fs::read_to_string(&schema_path)?;
-            schema = serde_json::from_str(&schema_content)
+        // Load schema and data from latest.json if it exists
+        let latest_path = db_dir.join("latest.json");
+        if latest_path.exists() {
+            let latest_content = std::fs::read_to_string(&latest_path)?;
+            let latest: Latest = serde_json::from_str(&latest_content)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-        }
 
-        // Find the most recent snapshot
-        if let Ok(entries) = std::fs::read_dir(&db_dir) {
-            let mut snapshots: Vec<String> = entries
-                .filter_map(|e| e.ok())
-                .filter_map(|e| {
-                    let name = e.file_name().to_string_lossy().to_string();
-                    if name.starts_with("snapshot-") && name.ends_with(".json") {
-                        Some(name)
-                    } else {
-                        None
-                    }
-                })
-                .collect();
+            // Load the schema for the version specified in latest.json
+            let schema_filename = format!("schema-v{}.json", latest.schema_version);
+            let schema_path = db_dir.join(&schema_filename);
+            if schema_path.exists() {
+                let schema_content = std::fs::read_to_string(&schema_path)?;
+                schema = serde_json::from_str(&schema_content)
+                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+            }
 
-            snapshots.sort();
-            if let Some(latest) = snapshots.last() {
-                let snapshot_path = db_dir.join(latest);
-
-                // Load the snapshot metadata to get the data file
+            // Load the snapshot metadata
+            let snapshot_filename = format!("snapshot-{}.json", latest.current_snapshot);
+            let snapshot_path = db_dir.join(&snapshot_filename);
+            if snapshot_path.exists() {
                 let metadata_content = std::fs::read_to_string(&snapshot_path)?;
                 let metadata: SnapshotMetadata = serde_json::from_str(&metadata_content)
                     .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
@@ -170,10 +169,30 @@ impl Engine {
 
     fn save_schema(&self) -> std::io::Result<()> {
         let db_dir = self.data_dir.join(&self.db_name);
-        let schema_path = db_dir.join("schema.json");
+
+        // Save only versioned schema file
+        let schema_filename = format!("schema-v{}.json", self.schema.version);
+        let schema_path = db_dir.join(&schema_filename);
         let schema_json = serde_json::to_string_pretty(&self.schema)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
         std::fs::write(&schema_path, schema_json)?;
+
+        Ok(())
+    }
+
+    fn save_latest(&self, transaction_id: &str) -> std::io::Result<()> {
+        let db_dir = self.data_dir.join(&self.db_name);
+        let latest_path = db_dir.join("latest.json");
+
+        let latest = Latest {
+            current_snapshot: transaction_id.to_string(),
+            schema_version: self.schema.version,
+        };
+
+        let latest_json = serde_json::to_string_pretty(&latest)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+        std::fs::write(&latest_path, latest_json)?;
+
         Ok(())
     }
 
@@ -215,6 +234,9 @@ impl Engine {
         let metadata_json = serde_json::to_string_pretty(&metadata)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
         std::fs::write(&snapshot_path, metadata_json)?;
+
+        // Save latest.json
+        self.save_latest(&transaction.id)?;
 
         self.latest_snapshot = Some(transaction.id);
 

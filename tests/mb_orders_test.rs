@@ -27,68 +27,6 @@ fn test_mb_orders_1000_transactions() -> std::io::Result<()> {
     Ok(())
 }
 
-
-
-#[test]
-fn main() -> std::io::Result<()> {
-
-    // Open first database: "users"
-    println!("=== Database: users ===");
-    let mut users_engine = Engine::open("users")?;
-
-    users_engine.begin_transaction()?;
-    let mut user = Row::new();
-    user.attr.insert("name".into(), "Max Baur".into());
-    user.attr.insert("email".into(), "max@example.com".into());
-    users_engine.insert("profiles", user)?;
-    users_engine.commit()?;
-
-    let q = Query {
-        table: "profiles".into(),
-        filter: None,
-        select: vec!["name".into()],
-    };
-    println!("Users DB - Query result: {:?}", users_engine.query(q));
-
-    // Open second database: "products"
-    println!("\n=== Database: products ===");
-    let mut products_engine = Engine::open("products")?;
-
-    products_engine.begin_transaction()?;
-    let mut product = Row::new();
-    product.attr.insert("name".into(), "Laptop".into());
-    product.attr.insert("price".into(), "999".into());
-    products_engine.insert("items", product)?;
-    products_engine.commit()?;
-
-    let q = Query {
-        table: "items".into(),
-        filter: None,
-        select: vec!["name".into()],
-    };
-    println!("Products DB - Query result: {:?}", products_engine.query(q));
-
-    // Open third database: "orders"
-    println!("\n=== Database: orders ===");
-    let mut orders_engine = Engine::open("orders")?;
-
-    orders_engine.begin_transaction()?;
-    let mut order = Row::new();
-    order.attr.insert("user_id".into(), "1".into());
-    order.attr.insert("product_id".into(), "1".into());
-    orders_engine.insert("transactions", order)?;
-    orders_engine.commit()?;
-
-    let q = Query {
-        table: "transactions".into(),
-        filter: None,
-        select: vec!["user_id".into()],
-    };
-    println!("Orders DB - Query result: {:?}", orders_engine.query(q));
-
-    Ok(())
-}
-
 #[test]
 fn test_schema_versioning() -> std::io::Result<()> {
     // Clean up previous test data
@@ -116,12 +54,16 @@ fn test_schema_versioning() -> std::io::Result<()> {
 
     engine.commit()?;
 
-    // Verify schema.json was created
-    let schema_path = std::path::Path::new("data/test/schema_test/schema.json");
-    assert!(schema_path.exists(), "schema.json should be created");
+    // Verify latest.json was created
+    let latest_path = std::path::Path::new("data/test/schema_test/latest.json");
+    assert!(latest_path.exists(), "latest.json should be created");
+
+    // Verify schema-v1.json was created
+    let schema_v1_path = std::path::Path::new("data/test/schema_test/schema-v1.json");
+    assert!(schema_v1_path.exists(), "schema-v1.json should be created");
 
     // Read and verify schema version
-    let schema_content = std::fs::read_to_string(schema_path)?;
+    let schema_content = std::fs::read_to_string(schema_v1_path)?;
     let loaded_schema: Schema = serde_json::from_str(&schema_content).unwrap();
     assert_eq!(loaded_schema.version, 1, "Initial schema version should be 1");
 
@@ -147,8 +89,12 @@ fn test_schema_versioning() -> std::io::Result<()> {
 
     engine.commit()?;
 
+    // Verify schema-v2.json was created
+    let schema_v2_path = std::path::Path::new("data/test/schema_test/schema-v2.json");
+    assert!(schema_v2_path.exists(), "schema-v2.json should be created");
+
     // Verify schema version was incremented
-    let schema_content = std::fs::read_to_string(schema_path)?;
+    let schema_content = std::fs::read_to_string(schema_v2_path)?;
     let loaded_schema: Schema = serde_json::from_str(&schema_content).unwrap();
     assert_eq!(loaded_schema.version, 2, "Schema version should be incremented to 2");
 
