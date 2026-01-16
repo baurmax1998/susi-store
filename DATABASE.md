@@ -64,7 +64,7 @@
 | Operation | Art der Änderung (Insert/Update/Delete) |
 | Schema-Version | Version zum Zeitpunkt der Änderung |
 | Zeitstempel | Wann die Änderung durchgeführt wurde |
-| Daten | Die geänderten Attribute |
+| Daten | **Kompletter Datensatz** nach der Operation |
 
 #### Delta-Funktionsweise
 
@@ -73,6 +73,9 @@
 | Aufzeichnung | Jede Operation wird als Delta gespeichert |
 | Tracking | Zeitstempel und Versionierung enthalten |
 | Persistierung | In CSV-Dateien gespeichert |
+| **Update-Verhalten** | **Bei Updates wird der komplette Datensatz geschrieben, nicht nur geänderte Felder** |
+
+**Wichtig:** Bei Update-Operationen (`patch`) wird immer der **vollständige Datensatz** ins Delta geschrieben, nicht nur die geänderten Felder. Dies ermöglicht eine einfachere Historie-Rekonstruktion, da jeder Delta-Record den kompletten Zustand zu diesem Zeitpunkt enthält.
 
 ### Storage-Container
 
