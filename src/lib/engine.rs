@@ -25,6 +25,8 @@ pub struct Latest {
 pub struct Transaction {
     id: String,
     start_timestamp: u64,
+    delta_files: Vec<String>,
+    delta_counter: usize,
 }
 
 pub struct Engine {
@@ -157,6 +159,8 @@ impl Engine {
         self.current_transaction = Some(Transaction {
             id: transaction_id.clone(),
             start_timestamp,
+            delta_files: Vec::new(),
+            delta_counter: 0,
         });
 
         Ok(transaction_id)
@@ -217,8 +221,40 @@ impl Engine {
         Ok(())
     }
 
+    fn flush_deltas(&mut self) -> std::io::Result<()> {
+        let transaction = self.current_transaction.as_mut()
+            .ok_or_else(|| std::io::Error::new(
+                std::io::ErrorKind::Other,
+                "No transaction in progress",
+            ))?;
+
+        // Only flush if there are deltas to write
+        if self.storage.deltas.is_empty() {
+            return Ok(());
+        }
+
+        let db_dir = self.data_dir.join(&self.db_name);
+
+        // Create filename with transaction ID and counter
+        let delta_filename = format!("delta-{}-{}.csv", transaction.id, transaction.delta_files.len());
+
+        // Write deltas to file
+        self.storage.write_deltas(&delta_filename, db_dir.to_str().unwrap())?;
+
+        // Track the filename
+        transaction.delta_files.push(delta_filename);
+
+        // Clear deltas after writing
+        self.storage.clear_deltas();
+
+        // Reset counter
+        transaction.delta_counter = 0;
+
+        Ok(())
+    }
+
     pub fn commit(&mut self) -> std::io::Result<()> {
-        let transaction = self.current_transaction.take()
+        let mut transaction = self.current_transaction.take()
             .ok_or_else(|| std::io::Error::new(
                 std::io::ErrorKind::Other,
                 "No transaction in progress",
@@ -234,22 +270,21 @@ impl Engine {
         // Save schema first
         self.save_schema()?;
 
-        // Write delta CSV file
-        let delta_filename = format!("delta-{}.csv", transaction.id);
-        self.storage.write_deltas(&delta_filename, db_dir.to_str().unwrap())?;
+        // Write remaining deltas (if any)
+        if !self.storage.deltas.is_empty() {
+            let delta_filename = format!("delta-{}-{}.csv", transaction.id, transaction.delta_files.len());
+            self.storage.write_deltas(&delta_filename, db_dir.to_str().unwrap())?;
+            transaction.delta_files.push(delta_filename);
+            self.storage.clear_deltas();
+        }
 
-        // Clear deltas after writing
-        self.storage.clear_deltas();
-
-        let csv_files = vec![delta_filename];
-
-        // Create snapshot metadata
+        // Create snapshot metadata with all delta files
         let metadata = SnapshotMetadata {
             transaction_id: transaction.id.clone(),
             start_timestamp: transaction.start_timestamp,
             end_timestamp,
             prev_snapshot: self.latest_snapshot.clone(),
-            files: csv_files,
+            files: transaction.delta_files,
             schema_version: self.schema.version,
         };
 
@@ -285,6 +320,14 @@ impl Engine {
         let next_id = table_entry.rows.keys().max().copied().unwrap_or(0) + 1;
         self.storage.put(table, next_id, row);
 
+        // Check if we need to flush deltas
+        if let Some(transaction) = &mut self.current_transaction {
+            transaction.delta_counter += 1;
+            if transaction.delta_counter >= 1000 {
+                self.flush_deltas()?;
+            }
+        }
+
         Ok(())
     }
 
@@ -302,6 +345,15 @@ impl Engine {
             .or_insert_with(Table::new);
 
         self.storage.put(table, id, row);
+
+        // Check if we need to flush deltas
+        if let Some(transaction) = &mut self.current_transaction {
+            transaction.delta_counter += 1;
+            if transaction.delta_counter >= 1000 {
+                self.flush_deltas()?;
+            }
+        }
+
         Ok(())
     }
 
@@ -314,6 +366,15 @@ impl Engine {
         }
 
         self.storage.patch(table, id, row);
+
+        // Check if we need to flush deltas
+        if let Some(transaction) = &mut self.current_transaction {
+            transaction.delta_counter += 1;
+            if transaction.delta_counter >= 1000 {
+                self.flush_deltas()?;
+            }
+        }
+
         Ok(())
     }
 
@@ -326,6 +387,15 @@ impl Engine {
         }
 
         self.storage.del(table, id);
+
+        // Check if we need to flush deltas
+        if let Some(transaction) = &mut self.current_transaction {
+            transaction.delta_counter += 1;
+            if transaction.delta_counter >= 1000 {
+                self.flush_deltas()?;
+            }
+        }
+
         Ok(())
     }
 
