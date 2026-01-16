@@ -506,4 +506,10 @@ impl Engine {
         q.execute(&self.storage)
     }
 
+    pub fn get_tables(&self) -> Vec<String> {
+        let mut tables: Vec<String> = self.storage.tables.keys().cloned().collect();
+        tables.sort();
+        tables
+    }
+
 }
