@@ -1,4 +1,4 @@
-use susi_store::test::create_mb_orders_db;
+use susi_store::test::{create_mb_orders_db, create_user_status_db};
 use susi_store::engine::Engine;
 use susi_store::storage::Row;
 use susi_store::query::Query;
@@ -180,6 +180,94 @@ fn test_schema_versioning() -> std::io::Result<()> {
     println!("Anna user: {:?}", anna.attr);
 
     println!("Schema versioning validation successful!");
+
+    Ok(())
+}
+
+#[test]
+fn test_user_status_updates() -> std::io::Result<()> {
+    // Clean up previous test data
+    let _ = std::fs::remove_dir_all("data/test/user_status");
+
+    let num_users = 100;
+    let num_updates = 100;
+    create_user_status_db(num_users, num_updates)?;
+
+    // Verify database was created - check for snapshot files
+    let snapshot_dir = std::path::Path::new("data/test/user_status");
+    assert!(snapshot_dir.exists());
+
+    // Check if any snapshot files exist
+    let has_snapshots = std::fs::read_dir(snapshot_dir)?
+        .filter_map(|e| e.ok())
+        .any(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            name.starts_with("snapshot-") && name.ends_with(".json")
+        });
+    assert!(has_snapshots, "No snapshot files found in database directory");
+
+    // Count delta files
+    let delta_count = std::fs::read_dir(snapshot_dir)?
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            name.ends_with(".csv") && !name.contains(".dict.")
+        })
+        .count();
+    println!("Number of delta files created: {}", delta_count);
+
+    // Count dictionary files
+    let dict_count = std::fs::read_dir(snapshot_dir)?
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            name.contains(".dict.csv")
+        })
+        .count();
+    println!("Number of dictionary files created: {}", dict_count);
+
+    // Validate by opening a new engine instance and querying the data
+    println!("\nValidating data with new engine instance...");
+    let engine = Engine::open_with_dir("user_status", "./data/test")?;
+
+    let query = Query {
+        table: "users".to_string(),
+        filter: None,
+        select: vec![],
+    };
+
+    let results = engine.query(query);
+    println!("Total users loaded: {}", results.len());
+    assert_eq!(results.len(), num_users, "Should have exactly {} users", num_users);
+
+    // Verify that all users have been updated
+    for row in &results {
+        assert!(row.attr.contains_key("user_id"), "Should have user_id");
+        assert!(row.attr.contains_key("username"), "Should have username");
+        assert!(row.attr.contains_key("status"), "Should have status");
+        assert!(row.attr.contains_key("last_seen"), "Should have last_seen");
+        assert!(row.attr.contains_key("login_count"), "Should have login_count");
+        assert!(row.attr.contains_key("points"), "Should have points");
+    }
+
+    // Check dictionary efficiency - status should have only 5 unique values
+    println!("\nChecking dictionary efficiency...");
+    let first_dict_file = std::fs::read_dir(snapshot_dir)?
+        .filter_map(|e| e.ok())
+        .find(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            name.contains("status.dict.csv")
+        });
+
+    if let Some(dict_file) = first_dict_file {
+        let dict_path = dict_file.path();
+        let mut rdr = csv::Reader::from_path(&dict_path).unwrap();
+        let record_count = rdr.records().count();
+        println!("Status dictionary has {} unique values", record_count);
+        assert!(record_count <= 5, "Status should have at most 5 unique values");
+    }
+
+    println!("Validation successful!");
 
     Ok(())
 }
