@@ -20,6 +20,8 @@ pub struct TableSchema {
     pub fields: HashMap<String, Field>,
     #[serde(default)]
     pub field_order: Vec<String>,
+    #[serde(default)]
+    pub primary_key: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -54,6 +56,7 @@ impl TableSchema {
         TableSchema {
             fields: HashMap::new(),
             field_order: Vec::new(),
+            primary_key: Vec::new(),
         }
     }
 
@@ -69,5 +72,9 @@ impl TableSchema {
         if !self.field_order.contains(&name.to_string()) {
             self.field_order.push(name.to_string());
         }
+    }
+
+    pub fn set_primary_key(&mut self, columns: Vec<String>) {
+        self.primary_key = columns;
     }
 }

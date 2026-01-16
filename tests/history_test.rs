@@ -194,25 +194,44 @@ fn test_user_history_query() -> std::io::Result<()> {
     // Transaction 1: Schema and initial inserts
     engine.begin_transaction()?;
 
-    // Define schema
+    // Define schema with composite primary key (firstname, lastname)
     use susi_store::schema::{Schema, TableSchema, FieldType};
     let mut schema = Schema::new();
     let mut users_schema = TableSchema::new();
-    users_schema.add_field("user_id", FieldType::Integer, true);
-    users_schema.add_field("username", FieldType::String, true);
+    users_schema.add_field("firstname", FieldType::String, true);
+    users_schema.add_field("lastname", FieldType::String, true);
     users_schema.add_field("status", FieldType::String, true);
     users_schema.add_field("points", FieldType::Integer, true);
+    users_schema.set_primary_key(vec!["firstname".to_string(), "lastname".to_string()]);
     schema.add_table("users", users_schema);
     engine.set_schema(schema)?;
 
-    // Insert users
-    for user_id in 1..=num_users {
+    // Sample names for users
+    let firstnames = ["Alice", "Bob", "Charlie", "Diana", "Eve", "Frank", "Grace", "Henry", "Ivy", "Jack"];
+    let lastnames = ["Smith", "Johnson", "Williams", "Brown", "Jones"];
+
+    // Insert users with composite keys
+    let mut user_keys = Vec::new();
+    for i in 1..=num_users {
+        let firstname = firstnames[(i - 1) % firstnames.len()];
+        let lastname = lastnames[(i - 1) / firstnames.len() % lastnames.len()];
+        let suffix = (i - 1) / (firstnames.len() * lastnames.len());
+
+        let firstname_full = if suffix > 0 {
+            format!("{}{}", firstname, suffix)
+        } else {
+            firstname.to_string()
+        };
+
         let mut user = Row::new();
-        user.attr.insert("user_id".to_string(), user_id.to_string());
-        user.attr.insert("username".to_string(), format!("user_{}", user_id));
+        user.attr.insert("firstname".to_string(), firstname_full.clone());
+        user.attr.insert("lastname".to_string(), lastname.to_string());
         user.attr.insert("status".to_string(), "offline".to_string());
         user.attr.insert("points".to_string(), "0".to_string());
-        engine.insert("users", user)?;
+
+        // Use incrementing ID for storage
+        engine.put("users", i as i64, user)?;
+        user_keys.push((i as i64, firstname_full, lastname.to_string()));
     }
 
     engine.commit()?;
@@ -226,7 +245,7 @@ fn test_user_history_query() -> std::io::Result<()> {
         engine.begin_transaction()?;
 
         for _ in 0..updates_per_transaction {
-            for user_id in 1..=num_users {
+            for (storage_id, _firstname, _lastname) in &user_keys {
                 let mut update = Row::new();
                 let choice = rng.random_range(0..3);
 
@@ -247,7 +266,7 @@ fn test_user_history_query() -> std::io::Result<()> {
                     }
                 }
 
-                engine.patch("users", user_id as i64, update)?;
+                engine.patch("users", *storage_id, update)?;
             }
         }
 
@@ -258,11 +277,12 @@ fn test_user_history_query() -> std::io::Result<()> {
     println!("\nDatabase created successfully!\n");
 
     // Pick a random user
-    let random_user_id = rng.random_range(1..=num_users) as i64;
-    println!("=== Getting complete history for user_id: {} ===\n", random_user_id);
+    let random_idx = rng.random_range(0..user_keys.len());
+    let (random_user_id, firstname, lastname) = &user_keys[random_idx];
+    println!("=== Getting complete history for user: {} {} (storage ID: {}) ===\n", firstname, lastname, random_user_id);
 
     // Get the user's history
-    let history = get_user_history("user_history", "data/test", random_user_id)?;
+    let history = get_user_history("user_history", "data/test", *random_user_id)?;
 
     println!("Total history entries found: {}\n", history.len());
     assert!(history.len() > 0, "Should have at least one history entry (insert)");
@@ -277,7 +297,8 @@ fn test_user_history_query() -> std::io::Result<()> {
         println!();
 
         assert_eq!(first_entry.operation, "insert");
-        assert!(first_entry.data.contains_key("username"));
+        assert!(first_entry.data.contains_key("firstname"));
+        assert!(first_entry.data.contains_key("lastname"));
         assert_eq!(first_entry.data.get("status").unwrap(), "offline");
         assert_eq!(first_entry.data.get("points").unwrap(), "0");
     }
@@ -334,9 +355,14 @@ fn test_user_history_query() -> std::io::Result<()> {
     // Verify against current database state
     let engine = Engine::open_with_dir("user_history", "data/test")?;
     use susi_store::query::{Query, Expr};
+
+    // Query by composite key (firstname AND lastname)
     let query = Query {
         table: "users".to_string(),
-        filter: Some(Expr::Eq("user_id".to_string(), random_user_id.to_string())),
+        filter: Some(Expr::And(
+            Box::new(Expr::Eq("firstname".to_string(), firstname.to_string())),
+            Box::new(Expr::Eq("lastname".to_string(), lastname.to_string()))
+        )),
         select: vec![],
     };
 
@@ -350,14 +376,12 @@ fn test_user_history_query() -> std::io::Result<()> {
     println!("=== Comparison ===");
     let mut matches = true;
     for (key, value) in &final_state {
-        if key != "user_id" {
-            let current_value = current_state.get(key);
-            let match_status = if current_value == Some(value) { "✓" } else { "✗" };
-            println!("  {} {}: reconstructed='{}', current={:?}",
-                     match_status, key, value, current_value);
-            if current_value != Some(value) {
-                matches = false;
-            }
+        let current_value = current_state.get(key);
+        let match_status = if current_value == Some(value) { "✓" } else { "✗" };
+        println!("  {} {}: reconstructed='{}', current={:?}",
+                 match_status, key, value, current_value);
+        if current_value != Some(value) {
+            matches = false;
         }
     }
 
