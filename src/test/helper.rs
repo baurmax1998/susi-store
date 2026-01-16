@@ -30,7 +30,7 @@ pub fn create_mb_orders_db(num_transactions: usize) -> std::io::Result<()> {
     let mut rng = rand::rng();
 
     // Open or create the mb_orders database
-    let mut engine = Engine::open_with_dir("mb_orders", "/Users/ba22036/RustroverProjects/susi_store/data/test")?;
+    let mut engine = Engine::open_with_dir("mb_orders", "./data/test")?;
 
     println!("Creating mb_orders database with {} transactions...", num_transactions);
     let start = Instant::now();
