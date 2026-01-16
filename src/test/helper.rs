@@ -2,6 +2,7 @@ use std::time::Instant;
 use crate::engine::Engine;
 use crate::storage::Row;
 use crate::query::Query;
+use crate::schema::{Schema, TableSchema, FieldType};
 use rand::Rng;
 
 // Products with name and price
@@ -37,6 +38,21 @@ pub fn create_mb_orders_db(num_transactions: usize) -> std::io::Result<()> {
 
     // Begin transaction
     engine.begin_transaction()?;
+
+    // Define schema for transactions table
+    let mut schema = Schema::new();
+    let mut transactions_schema = TableSchema::new();
+    transactions_schema.add_field("transaction_id", FieldType::Integer, true);
+    transactions_schema.add_field("user_id", FieldType::Integer, true);
+    transactions_schema.add_field("user_name", FieldType::String, true);
+    transactions_schema.add_field("product_name", FieldType::String, true);
+    transactions_schema.add_field("product_price", FieldType::Integer, true);
+    transactions_schema.add_field("quantity", FieldType::Integer, true);
+    transactions_schema.add_field("total", FieldType::Integer, true);
+    transactions_schema.add_field("timestamp", FieldType::Integer, true);
+    schema.add_table("transactions", transactions_schema);
+
+    engine.set_schema(schema)?;
 
     // Generate transactions
     for tx_id in 1..=num_transactions {
