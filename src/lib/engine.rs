@@ -3,8 +3,23 @@ use crate::storage::{Row, Storage, Table};
 use crate::schema::Schema;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ColumnStatistics {
+    pub min: Option<String>,
+    pub max: Option<String>,
+    pub has_nulls: bool,
+    pub unique_count: usize,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct FileStatistics {
+    pub filename: String,
+    pub columns: HashMap<String, ColumnStatistics>,
+}
 
 #[derive(Serialize, Deserialize)]
 pub struct SnapshotMetadata {
@@ -13,6 +28,8 @@ pub struct SnapshotMetadata {
     pub end_timestamp: u64,
     pub prev_snapshot: Option<String>,
     pub files: Vec<String>,
+    #[serde(default)]
+    pub file_statistics: Vec<FileStatistics>,
     pub schema_version: u64,
 }
 
@@ -26,6 +43,7 @@ pub struct Transaction {
     id: String,
     start_timestamp: u64,
     delta_files: Vec<String>,
+    file_statistics: Vec<FileStatistics>,
     delta_counter: usize,
 }
 
@@ -160,6 +178,7 @@ impl Engine {
             id: transaction_id.clone(),
             start_timestamp,
             delta_files: Vec::new(),
+            file_statistics: Vec::new(),
             delta_counter: 0,
         });
 
@@ -221,13 +240,74 @@ impl Engine {
         Ok(())
     }
 
-    fn flush_deltas(&mut self) -> std::io::Result<()> {
-        let transaction = self.current_transaction.as_mut()
-            .ok_or_else(|| std::io::Error::new(
-                std::io::ErrorKind::Other,
-                "No transaction in progress",
-            ))?;
+    fn calculate_statistics(&self, csv_path: &std::path::Path) -> std::io::Result<FileStatistics> {
+        use std::collections::HashSet;
 
+        let mut rdr = csv::Reader::from_path(csv_path)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+
+        let headers = rdr.headers()
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?
+            .clone();
+
+        let mut column_stats: HashMap<String, (Option<String>, Option<String>, bool, HashSet<String>)> = HashMap::new();
+
+        // Initialize column stats
+        for header in headers.iter() {
+            column_stats.insert(header.to_string(), (None, None, false, HashSet::new()));
+        }
+
+        // Process each record
+        for result in rdr.records() {
+            let record = result.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+
+            for (i, value) in record.iter().enumerate() {
+                if let Some(col_name) = headers.get(i) {
+                    let stats = column_stats.get_mut(col_name).unwrap();
+
+                    if value.is_empty() {
+                        stats.2 = true; // has_nulls
+                    } else {
+                        // Update min
+                        if stats.0.is_none() || value < stats.0.as_ref().unwrap() {
+                            stats.0 = Some(value.to_string());
+                        }
+
+                        // Update max
+                        if stats.1.is_none() || value > stats.1.as_ref().unwrap() {
+                            stats.1 = Some(value.to_string());
+                        }
+
+                        // Track unique values
+                        stats.3.insert(value.to_string());
+                    }
+                }
+            }
+        }
+
+        // Convert to final format
+        let columns = column_stats
+            .into_iter()
+            .map(|(col_name, (min, max, has_nulls, unique_values))| {
+                (
+                    col_name,
+                    ColumnStatistics {
+                        min,
+                        max,
+                        has_nulls,
+                        unique_count: unique_values.len(),
+                    },
+                )
+            })
+            .collect();
+
+        Ok(FileStatistics {
+            filename: csv_path.file_name().unwrap().to_string_lossy().to_string(),
+            columns,
+        })
+    }
+
+    fn flush_deltas(&mut self) -> std::io::Result<()> {
         // Only flush if there are deltas to write
         if self.storage.deltas.is_empty() {
             return Ok(());
@@ -235,14 +315,30 @@ impl Engine {
 
         let db_dir = self.data_dir.join(&self.db_name);
 
+        // Get transaction ID and file count
+        let (transaction_id, file_count) = {
+            let transaction = self.current_transaction.as_ref()
+                .ok_or_else(|| std::io::Error::new(
+                    std::io::ErrorKind::Other,
+                    "No transaction in progress",
+                ))?;
+            (transaction.id.clone(), transaction.delta_files.len())
+        };
+
         // Create filename with transaction ID and counter
-        let delta_filename = format!("delta-{}-{}.csv", transaction.id, transaction.delta_files.len());
+        let delta_filename = format!("delta-{}-{}.csv", transaction_id, file_count);
 
         // Write deltas to file
         self.storage.write_deltas(&delta_filename, db_dir.to_str().unwrap())?;
 
-        // Track the filename
+        // Calculate statistics for the written file
+        let csv_path = db_dir.join(&delta_filename);
+        let stats = self.calculate_statistics(&csv_path)?;
+
+        // Track the filename and statistics
+        let transaction = self.current_transaction.as_mut().unwrap();
         transaction.delta_files.push(delta_filename);
+        transaction.file_statistics.push(stats);
 
         // Clear deltas after writing
         self.storage.clear_deltas();
@@ -274,17 +370,24 @@ impl Engine {
         if !self.storage.deltas.is_empty() {
             let delta_filename = format!("delta-{}-{}.csv", transaction.id, transaction.delta_files.len());
             self.storage.write_deltas(&delta_filename, db_dir.to_str().unwrap())?;
+
+            // Calculate statistics for the last file
+            let csv_path = db_dir.join(&delta_filename);
+            let stats = self.calculate_statistics(&csv_path)?;
+
             transaction.delta_files.push(delta_filename);
+            transaction.file_statistics.push(stats);
             self.storage.clear_deltas();
         }
 
-        // Create snapshot metadata with all delta files
+        // Create snapshot metadata with all delta files and statistics
         let metadata = SnapshotMetadata {
             transaction_id: transaction.id.clone(),
             start_timestamp: transaction.start_timestamp,
             end_timestamp,
             prev_snapshot: self.latest_snapshot.clone(),
             files: transaction.delta_files,
+            file_statistics: transaction.file_statistics,
             schema_version: self.schema.version,
         };
 
