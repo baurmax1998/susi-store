@@ -4,7 +4,7 @@ fn main() -> std::io::Result<()> {
     // Clean up previous test data
     let _ = std::fs::remove_dir_all("/Users/ba22036/RustroverProjects/susi_store/data/test/mb_orders");
 
-    create_mb_orders_db(100000)?;
+    create_mb_orders_db(50000)?;
 
     Ok(())
 }
