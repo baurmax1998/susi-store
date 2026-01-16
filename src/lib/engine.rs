@@ -512,4 +512,30 @@ impl Engine {
         tables
     }
 
+    pub fn get_table_columns(&self, table_name: &str) -> Vec<String> {
+        // Get column order from schema
+        if let Some(table_schema) = self.schema.tables.get(table_name) {
+            if !table_schema.field_order.is_empty() {
+                // Use field_order if available
+                table_schema.field_order.clone()
+            } else {
+                // Fallback to alphabetical order from fields
+                let mut columns: Vec<String> = table_schema.fields.keys().cloned().collect();
+                columns.sort();
+                columns
+            }
+        } else {
+            // Fallback: collect from data (alphabetically)
+            let mut columns = std::collections::BTreeSet::new();
+            if let Some(table) = self.storage.tables.get(table_name) {
+                for row in table.rows.values() {
+                    for key in row.attr.keys() {
+                        columns.insert(key.clone());
+                    }
+                }
+            }
+            columns.into_iter().collect()
+        }
+    }
+
 }

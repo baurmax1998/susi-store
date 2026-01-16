@@ -18,6 +18,8 @@ pub struct Field {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TableSchema {
     pub fields: HashMap<String, Field>,
+    #[serde(default)]
+    pub field_order: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -51,6 +53,7 @@ impl TableSchema {
     pub fn new() -> Self {
         TableSchema {
             fields: HashMap::new(),
+            field_order: Vec::new(),
         }
     }
 
@@ -62,5 +65,9 @@ impl TableSchema {
                 required,
             },
         );
+        // Track insertion order
+        if !self.field_order.contains(&name.to_string()) {
+            self.field_order.push(name.to_string());
+        }
     }
 }
