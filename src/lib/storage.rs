@@ -153,7 +153,7 @@ impl Storage {
     }
 
     pub fn write_deltas(&self, delta_filename: &str, parent_dir: &str) -> std::io::Result<()> {
-        use std::collections::BTreeSet;
+        use std::collections::{BTreeSet, BTreeMap};
         use std::path::Path;
 
         if self.deltas.is_empty() {
@@ -163,9 +163,6 @@ impl Storage {
         let parent = Path::new(parent_dir);
         let csv_path = parent.join(delta_filename);
 
-        let mut wtr = csv::Writer::from_path(&csv_path)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-
         // Collect all unique data columns across all deltas
         let mut all_data_columns = BTreeSet::new();
         for delta in &self.deltas {
@@ -173,6 +170,59 @@ impl Storage {
                 all_data_columns.insert(key.clone());
             }
         }
+
+        // Build dictionaries for each column (value -> id mapping)
+        let mut column_dictionaries: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
+
+        for col_name in &all_data_columns {
+            let mut value_to_id: BTreeMap<String, usize> = BTreeMap::new();
+            let mut next_id = 0;
+
+            // Collect all unique values for this column
+            for delta in &self.deltas {
+                if let Some(value) = delta.data.get(col_name) {
+                    if !value_to_id.contains_key(value) {
+                        value_to_id.insert(value.clone(), next_id);
+                        next_id += 1;
+                    }
+                }
+            }
+
+            column_dictionaries.insert(col_name.clone(), value_to_id);
+        }
+
+        // Write dictionary files for each column
+        let base_filename = delta_filename.trim_end_matches(".csv");
+        for (col_name, value_to_id) in &column_dictionaries {
+            let dict_filename = format!("{}.{}.dict.csv", base_filename, col_name);
+            let dict_path = parent.join(&dict_filename);
+
+            let mut dict_wtr = csv::Writer::from_path(&dict_path)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+
+            // Write header: id, value
+            dict_wtr.write_record(&["id", "value"])
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+
+            // Write all value mappings sorted by id
+            let mut id_to_value: Vec<(usize, String)> = value_to_id
+                .iter()
+                .map(|(v, id)| (*id, v.clone()))
+                .collect();
+            id_to_value.sort_by_key(|(id, _)| *id);
+
+            for (id, value) in id_to_value {
+                dict_wtr.write_record(&[id.to_string(), value])
+                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+            }
+
+            dict_wtr.flush()
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+        }
+
+        // Write main delta file with IDs instead of values
+        let mut wtr = csv::Writer::from_path(&csv_path)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
 
         // Write header: table, id, op, version, timestamp, + all data columns
         let mut header = vec![
@@ -186,7 +236,7 @@ impl Storage {
         wtr.write_record(&header)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
 
-        // Write each delta
+        // Write each delta with dictionary IDs
         for delta in &self.deltas {
             let op_str = match delta.op {
                 Operation::Insert => "insert",
@@ -202,9 +252,14 @@ impl Storage {
                 delta.timestamp.to_string(),
             ];
 
-            // Add data columns
+            // Add data columns as dictionary IDs
             for col in &all_data_columns {
-                record.push(delta.data.get(col).cloned().unwrap_or_default());
+                if let Some(value) = delta.data.get(col) {
+                    let dict_id = column_dictionaries.get(col).unwrap().get(value).unwrap();
+                    record.push(dict_id.to_string());
+                } else {
+                    record.push(String::new()); // Empty for missing values
+                }
             }
 
             wtr.write_record(&record)
@@ -219,11 +274,49 @@ impl Storage {
 
     pub fn load_deltas(&mut self, parent_dir: &str, files: &[String]) -> std::io::Result<()> {
         use std::path::Path;
+        use std::collections::BTreeMap;
 
         let parent = Path::new(parent_dir);
 
         for filename in files {
             let csv_path = parent.join(filename);
+
+            // Load dictionary files for this delta file
+            let base_filename = filename.trim_end_matches(".csv");
+            let mut column_dictionaries: BTreeMap<String, BTreeMap<usize, String>> = BTreeMap::new();
+
+            // Find all dictionary files for this delta
+            if let Ok(entries) = std::fs::read_dir(parent) {
+                for entry in entries.flatten() {
+                    let dict_filename = entry.file_name().to_string_lossy().to_string();
+                    if dict_filename.starts_with(base_filename) && dict_filename.ends_with(".dict.csv") {
+                        // Extract column name from filename: delta-xxx-0.column_name.dict.csv
+                        let parts: Vec<&str> = dict_filename.split('.').collect();
+                        if parts.len() >= 3 {
+                            let col_name = parts[parts.len() - 3].to_string();
+
+                            // Load dictionary
+                            let dict_path = entry.path();
+                            let mut dict_rdr = csv::Reader::from_path(&dict_path)
+                                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+
+                            let mut id_to_value = BTreeMap::new();
+                            for result in dict_rdr.records() {
+                                let record = result.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+                                if record.len() >= 2 {
+                                    let dict_id: usize = record.get(0).unwrap().parse()
+                                        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Invalid dict id: {}", e)))?;
+                                    let value = record.get(1).unwrap().to_string();
+                                    id_to_value.insert(dict_id, value);
+                                }
+                            }
+
+                            column_dictionaries.insert(col_name, id_to_value);
+                        }
+                    }
+                }
+            }
+
             let mut rdr = csv::Reader::from_path(&csv_path)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
 
@@ -252,14 +345,25 @@ impl Storage {
                 let version: u64 = record.get(version_idx).unwrap().parse()
                     .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Invalid version: {}", e)))?;
 
-                // Collect data columns (skip table, id, op, version, timestamp)
+                // Collect data columns and resolve dictionary IDs
                 let mut data = HashMap::new();
-                for (i, value) in record.iter().enumerate() {
+                for (i, value_or_id) in record.iter().enumerate() {
                     if i != table_idx && i != id_idx && i != op_idx && i != version_idx
                        && headers.get(i) != Some(&"timestamp") {
-                        if !value.is_empty() {
+                        if !value_or_id.is_empty() {
                             if let Some(col_name) = headers.get(i) {
-                                data.insert(col_name.to_string(), value.to_string());
+                                // Try to resolve as dictionary ID, fallback to direct value
+                                let actual_value = if let Some(dict) = column_dictionaries.get(col_name) {
+                                    if let Ok(dict_id) = value_or_id.parse::<usize>() {
+                                        dict.get(&dict_id).cloned().unwrap_or_else(|| value_or_id.to_string())
+                                    } else {
+                                        value_or_id.to_string()
+                                    }
+                                } else {
+                                    value_or_id.to_string()
+                                };
+
+                                data.insert(col_name.to_string(), actual_value);
                             }
                         }
                     }
