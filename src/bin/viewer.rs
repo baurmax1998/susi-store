@@ -100,6 +100,7 @@ impl Viewer {
             table: table_name.clone(),
             filter: self.parse_filter(),
             select: vec![],
+            include_metadata: true,
         };
 
         let all_results = self.engine.query(query);
@@ -116,7 +117,8 @@ impl Viewer {
         }
 
         // Get column names in correct order from schema
-        let columns = self.engine.get_table_columns(table_name);
+        let mut columns = vec!["_id".to_string(), "_version".to_string()];
+        columns.extend(self.engine.get_table_columns(table_name));
 
         // Calculate column widths
         let mut col_widths: Vec<usize> = columns
@@ -254,6 +256,7 @@ impl Viewer {
                         table: table_name.clone(),
                         filter: self.parse_filter(),
                         select: vec![],
+                        include_metadata: true,
                     };
                     let total = self.engine.query(query).len();
                     let max_page = (total + self.page_size - 1) / self.page_size;

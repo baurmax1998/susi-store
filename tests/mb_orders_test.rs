@@ -33,6 +33,7 @@ fn test_mb_orders_1000_transactions() -> std::io::Result<()> {
         table: "transactions".to_string(),
         filter: None,
         select: vec![],
+        include_metadata: false,
     };
 
     let results = engine.query(query);
@@ -54,6 +55,7 @@ fn test_mb_orders_1000_transactions() -> std::io::Result<()> {
         table: "transactions".to_string(),
         filter: Some(Expr::Eq("user_id".to_string(), "1".to_string())),
         select: vec!["transaction_id".to_string(), "product_name".to_string(), "total".to_string()],
+        include_metadata: false,
     };
 
     let user_results = engine.query(user_query);
@@ -155,6 +157,7 @@ fn test_schema_versioning() -> std::io::Result<()> {
         table: "users".to_string(),
         filter: None,
         select: vec![],
+        include_metadata: false,
     };
 
     let results = engine.query(query);
@@ -234,6 +237,7 @@ fn test_user_status_updates() -> std::io::Result<()> {
         table: "users".to_string(),
         filter: None,
         select: vec![],
+        include_metadata: false,
     };
 
     let results = engine.query(query);

@@ -412,6 +412,7 @@ fn test_user_history_query() -> std::io::Result<()> {
             Box::new(Expr::Eq("lastname".to_string(), lastname.to_string()))
         )),
         select: vec![],
+        include_metadata: false,
     };
 
     let results = engine.query(query);

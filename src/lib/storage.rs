@@ -69,7 +69,7 @@ impl Table {
 pub struct Storage {
     pub tables: HashMap<String, Table>,
     pub deltas: Vec<DeltaRecord>,
-    version: u64,
+    pub version: u64,
 }
 
 impl Storage {

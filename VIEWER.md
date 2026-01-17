@@ -43,6 +43,9 @@ cargo run --bin viewer user_history data/test
 - Formatierte Tabellenansicht mit Box-Drawing-Zeichen
 - Automatische Spaltenbreiten-Anpassung
 - Lange Werte werden automatisch abgeschnitten (max 30 Zeichen)
+- Technische Metadaten werden automatisch angezeigt:
+  - `_id`: Interne Storage-ID
+  - `_version`: Aktuelle Versionsnummer
 
 ### 📄 Paginierung
 - 20 Zeilen pro Seite (konfigurierbar)
@@ -131,20 +134,20 @@ Commands:
 
 📊 Table: users | Page: 1 | Page Size: 20
 
-┌──────────┬──────────┬──────────────────────────────┬─────────────────┬────────┐
-│ age      │ email    │ name                         │ status          │ user_id│
-├──────────┼──────────┼──────────────────────────────┼─────────────────┼────────┤
-│ 28       │ alice@e… │ Alice                        │ online          │ 1      │
-│ 32       │ bob@exa… │ Bob                          │ offline         │ 2      │
-│ 25       │ charlie… │ Charlie                      │ online          │ 3      │
-│ 30       │ diana@e… │ Diana                        │ away            │ 4      │
-│ 27       │ eve@exa… │ Eve                          │ online          │ 5      │
-│ 35       │ frank@e… │ Frank                        │ offline         │ 6      │
-│ 29       │ grace@e… │ Grace                        │ online          │ 7      │
-│ 31       │ henry@e… │ Henry                        │ offline         │ 8      │
-│ 26       │ ivy@exa… │ Ivy                          │ online          │ 9      │
-│ 33       │ jack@ex… │ Jack                         │ away            │ 10     │
-└──────────┴──────────┴──────────────────────────────┴─────────────────┴────────┘
+┌─────┬──────────┬───────────┬──────────┬─────────┬────────┐
+│ _id │ _version │ firstname │ lastname │ status  │ points │
+├─────┼──────────┼───────────┼──────────┼─────────┼────────┤
+│ 1   │ 488      │ Alice     │ Smith    │ online  │ 85     │
+│ 2   │ 488      │ Bob       │ Smith    │ offline │ 42     │
+│ 3   │ 488      │ Charlie   │ Smith    │ online  │ 67     │
+│ 4   │ 488      │ Diana     │ Smith    │ away    │ 23     │
+│ 5   │ 488      │ Eve       │ Smith    │ online  │ 91     │
+│ 6   │ 488      │ Frank     │ Smith    │ offline │ 12     │
+│ 7   │ 488      │ Grace     │ Smith    │ online  │ 78     │
+│ 8   │ 488      │ Henry     │ Smith    │ offline │ 55     │
+│ 9   │ 488      │ Ivy       │ Smith    │ online  │ 34     │
+│ 10  │ 488      │ Jack      │ Smith    │ away    │ 46     │
+└─────┴──────────┴───────────┴──────────┴─────────┴────────┘
 
 Showing rows 1 - 10 of 10
 
@@ -165,15 +168,15 @@ Commands:
 📊 Table: users | Page: 1 | Page Size: 20
 🔍 Filter: status=online
 
-┌──────────┬──────────┬──────────────────────────────┬─────────────────┬────────┐
-│ age      │ email    │ name                         │ status          │ user_id│
-├──────────┼──────────┼──────────────────────────────┼─────────────────┼────────┤
-│ 28       │ alice@e… │ Alice                        │ online          │ 1      │
-│ 25       │ charlie… │ Charlie                      │ online          │ 3      │
-│ 27       │ eve@exa… │ Eve                          │ online          │ 5      │
-│ 29       │ grace@e… │ Grace                        │ online          │ 7      │
-│ 26       │ ivy@exa… │ Ivy                          │ online          │ 9      │
-└──────────┴──────────┴──────────────────────────────┴─────────────────┴────────┘
+┌─────┬──────────┬───────────┬──────────┬─────────┬────────┐
+│ _id │ _version │ firstname │ lastname │ status  │ points │
+├─────┼──────────┼───────────┼──────────┼─────────┼────────┤
+│ 1   │ 488      │ Alice     │ Smith    │ online  │ 85     │
+│ 3   │ 488      │ Charlie   │ Smith    │ online  │ 67     │
+│ 5   │ 488      │ Eve       │ Smith    │ online  │ 91     │
+│ 7   │ 488      │ Grace     │ Smith    │ online  │ 78     │
+│ 9   │ 488      │ Ivy       │ Smith    │ online  │ 34     │
+└─────┴──────────┴───────────┴──────────┴─────────┴────────┘
 
 Showing rows 1 - 5 of 5
 ```

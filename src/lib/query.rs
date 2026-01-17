@@ -11,6 +11,7 @@ pub struct Query {
     pub table: String,
     pub filter: Option<Expr>,
     pub select: Vec<String>,
+    pub include_metadata: bool,
 }
 
 impl Query {
@@ -20,14 +21,14 @@ impl Query {
         // Get table from storage
         if let Some(table) = storage.tables.get(&self.table) {
             // Iterate through all rows in the table
-            for (_id, row) in table.rows.iter() {
+            for (id, row) in table.rows.iter() {
                 // Apply filter if present
                 let matches_filter = self.evaluate_filter(&self.filter, row);
 
                 if matches_filter {
                     // Project selected columns
-                    if self.select.is_empty() {
-                        results.push(row.clone());
+                    let mut result_row = if self.select.is_empty() {
+                        row.clone()
                     } else {
                         let mut projected = Row::new();
                         for col in &self.select {
@@ -35,8 +36,16 @@ impl Query {
                                 projected.attr.insert(col.clone(), val.clone());
                             }
                         }
-                        results.push(projected);
+                        projected
+                    };
+
+                    // Add metadata fields if requested
+                    if self.include_metadata {
+                        result_row.attr.insert("_id".to_string(), id.to_string());
+                        result_row.attr.insert("_version".to_string(), storage.version.to_string());
                     }
+
+                    results.push(result_row);
                 }
             }
         }

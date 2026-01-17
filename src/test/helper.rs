@@ -110,6 +110,7 @@ pub fn create_mb_orders_db(num_transactions: usize) -> std::io::Result<()> {
         table: "transactions".to_string(),
         filter: None,
         select: vec![],
+        include_metadata: false,
     };
 
     let results = engine.query(query);
@@ -246,6 +247,7 @@ pub fn create_user_status_db(num_users: usize, num_updates: usize) -> std::io::R
         table: "users".to_string(),
         filter: None,
         select: vec![],
+        include_metadata: false,
     };
 
     let results = engine.query(query);
