@@ -182,11 +182,10 @@ fn test_user_history_query() -> std::io::Result<()> {
 
     // Create a fresh database with updates
     let num_users = 50;
-    let num_updates = 50;
     let num_transactions = 10; // Split updates into 10 transactions
 
-    println!("Creating user history test database...");
-    println!("Users: {}, Updates per user: {}, Transactions: {}", num_users, num_updates, num_transactions);
+    println!("Creating user history test database with realistic update patterns...");
+    println!("Users: {}, Transactions: {}", num_users, num_transactions);
 
     let mut rng = rand::rng();
     let mut engine = Engine::open_with_dir("user_history", "data/test")?;
@@ -237,44 +236,93 @@ fn test_user_history_query() -> std::io::Result<()> {
     engine.commit()?;
     println!("Transaction 1: Initial users created");
 
-    // Perform updates in multiple transactions
+    // Perform updates in multiple transactions with realistic distribution
     let statuses = ["online", "offline", "away", "busy", "dnd"];
-    let updates_per_transaction = num_updates / num_transactions;
 
     for tx in 0..num_transactions {
         engine.begin_transaction()?;
 
-        for _ in 0..updates_per_transaction {
-            for (storage_id, _firstname, _lastname) in &user_keys {
-                let mut update = Row::new();
-                let choice = rng.random_range(0..3);
+        // Realistic update patterns:
+        // - Not all users get updated in every transaction
+        // - Some transactions have many updates, others have few
+        // - Different update frequencies per user
 
-                match choice {
-                    0 => {
-                        let status = statuses[rng.random_range(0..statuses.len())];
-                        update.attr.insert("status".to_string(), status.to_string());
-                    }
-                    1 => {
-                        let points = rng.random_range(1..=100);
-                        update.attr.insert("points".to_string(), points.to_string());
-                    }
-                    _ => {
-                        let status = statuses[rng.random_range(0..statuses.len())];
-                        update.attr.insert("status".to_string(), status.to_string());
-                        let points = rng.random_range(1..=100);
-                        update.attr.insert("points".to_string(), points.to_string());
-                    }
+        let updates_in_this_tx = match tx % 4 {
+            0 => rng.random_range(50..150),   // Heavy activity
+            1 => rng.random_range(10..30),    // Light activity
+            2 => rng.random_range(20..60),    // Medium activity
+            _ => rng.random_range(5..20),     // Very light activity
+        };
+
+        for _ in 0..updates_in_this_tx {
+            // Pick a random user (some users get updated more often than others)
+            let user_idx = if rng.random_range(0..100) < 30 {
+                // 30% chance: pick from "active" users (first 20%)
+                rng.random_range(0..num_users / 5)
+            } else {
+                // 70% chance: pick any user
+                rng.random_range(0..num_users)
+            };
+
+            let (storage_id, _firstname, _lastname) = &user_keys[user_idx];
+
+            let mut update = Row::new();
+            let choice = rng.random_range(0..10);
+
+            match choice {
+                0..=3 => {
+                    // 40%: Only status change
+                    let status = statuses[rng.random_range(0..statuses.len())];
+                    update.attr.insert("status".to_string(), status.to_string());
                 }
-
-                engine.patch("users", *storage_id, update)?;
+                4..=6 => {
+                    // 30%: Only points change
+                    let points = rng.random_range(1..=100);
+                    update.attr.insert("points".to_string(), points.to_string());
+                }
+                7..=8 => {
+                    // 20%: Both status and points
+                    let status = statuses[rng.random_range(0..statuses.len())];
+                    update.attr.insert("status".to_string(), status.to_string());
+                    let points = rng.random_range(1..=100);
+                    update.attr.insert("points".to_string(), points.to_string());
+                }
+                _ => {
+                    // 10%: Small points increment (like earning points)
+                    let increment = rng.random_range(1..=10);
+                    update.attr.insert("points".to_string(), increment.to_string());
+                }
             }
+
+            engine.patch("users", *storage_id, update)?;
         }
 
         engine.commit()?;
-        println!("Transaction {}: Updates committed", tx + 2);
+        println!("Transaction {}: {} updates committed", tx + 2, updates_in_this_tx);
     }
 
     println!("\nDatabase created successfully!\n");
+
+    // Show update statistics for all users
+    println!("=== Update Statistics ===");
+    let mut update_counts: Vec<(usize, String, String)> = Vec::new();
+    for (_idx, (storage_id, firstname, lastname)) in user_keys.iter().enumerate() {
+        let history = get_user_history("user_history", "data/test", *storage_id)?;
+        update_counts.push((history.len() - 1, firstname.clone(), lastname.clone())); // -1 for initial insert
+    }
+    update_counts.sort_by(|a, b| b.0.cmp(&a.0)); // Sort by update count descending
+
+    println!("Top 10 most active users:");
+    for (i, (count, firstname, lastname)) in update_counts.iter().take(10).enumerate() {
+        println!("  {}. {} {}: {} updates", i + 1, firstname, lastname, count);
+    }
+
+    println!("\nBottom 10 least active users:");
+    let start_idx = update_counts.len().saturating_sub(10);
+    for (i, (count, firstname, lastname)) in update_counts.iter().skip(start_idx).enumerate() {
+        println!("  {}. {} {}: {} updates", i + 1, firstname, lastname, count);
+    }
+    println!();
 
     // Pick a random user
     let random_idx = rng.random_range(0..user_keys.len());
